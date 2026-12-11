@@ -133,9 +133,18 @@ python -m pytest tests/ -v
 - **In-place winner announcement** — the original survey message is edited to show the winner (no extra messages)
 - **Ephemeral cleanup** — private survey messages are deleted once the round completes
 
+## CI / CD
+
+GitHub Actions (`.github/workflows/ci.yml`):
+
+- **Every push / PR** — runs the full unit test suite (pytest)
+- **Push to `main`** — builds the Docker image and pushes it to GitHub Container Registry (`ghcr.io/jonathanlo411/game-roulette:latest`)
+
+No secrets needed beyond the default `GITHUB_TOKEN` (auto-provided for GHCR push).
+
 ## Deployment (Proxmox LXC)
 
-The bot is designed to run as a Docker container inside a Proxmox LXC. No ports are exposed — the bot connects outbound to Discord's gateway.
+The bot is designed to run as a Docker container inside a Proxmox LXC. No ports are exposed — the bot connects outbound to Discord's gateway. The Docker image is pre-built by CI and pulled from GHCR.
 
 ### One-shot setup
 
@@ -197,8 +206,8 @@ pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml down
 # Start
 pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml up -d
 
-# Update (pull latest code + rebuild)
-pct exec 200 -- bash -c 'cd /opt/game-roulette && git pull && docker compose up -d --build'
+# Update (pull latest image from GHCR — CI builds it on push to main)
+pct exec 200 -- bash -c 'cd /opt/game-roulette && docker compose pull && docker compose up -d'
 ```
 
 ### Data persistence

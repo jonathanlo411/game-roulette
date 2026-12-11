@@ -178,6 +178,7 @@ echo "[5/5] Starting the bot..."
 pct exec "$CTID" -- bash -c '
     set -euo pipefail
     cd /opt/game-roulette
+    docker compose pull
     docker compose up -d
     echo "Bot container started."
 '
@@ -196,8 +197,8 @@ echo "    pct exec ${CTID} -- docker compose -f /opt/game-roulette/docker-compos
 echo "    pct exec ${CTID} -- docker compose -f /opt/game-roulette/docker-compose.yml down"
 echo "    pct exec ${CTID} -- docker compose -f /opt/game-roulette/docker-compose.yml up -d"
 echo ""
-echo "  To update the bot:"
-echo "    pct exec ${CTID} -- bash -c 'cd /opt/game-roulette && git pull && docker compose up -d --build'"
+echo "  To update the bot (pulls latest image from GHCR):"
+echo "    pct exec ${CTID} -- bash -c 'cd /opt/game-roulette && docker compose pull && docker compose up -d'"
 echo ""
 echo "  Verify the bot is online in Discord."
 echo "============================================"
