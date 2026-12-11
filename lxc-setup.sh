@@ -34,24 +34,32 @@ while pct status "$CTID" &>/dev/null; do
 done
 echo "  Auto-selected CTID: ${CTID}"
 
-# --- Auto-detect Ubuntu 22.04 template ---
-TEMPLATE=$(pct template list 2>/dev/null | grep -i "ubuntu-22.04" | head -1 | awk '{print $2}' || true)
+# --- Auto-detect or download Ubuntu template ---
+# pct template list output looks like:
+#   CTID  TEMPLATE  SIZE  CREATED
+#   90    local:vztmpl/ubuntu-22.04-...  1.2G  2024-01-01
+TEMPLATE=$(pct template list 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
 if [ -z "$TEMPLATE" ]; then
-    # Try any Ubuntu template
-    TEMPLATE=$(pct template list 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
+    # Also check if the file exists on disk but isn't registered
+    TEMPLATE_FILE=$(ls /var/lib/vz/template/root/ubuntu-22.04* 2>/dev/null | head -1 || true)
+    if [ -n "$TEMPLATE_FILE" ]; then
+        TEMPLATE="local:vztmpl/$(basename "$TEMPLATE_FILE")"
+    fi
 fi
 if [ -z "$TEMPLATE" ]; then
-    echo "  ERROR: No Ubuntu LXC template found."
-    echo "  Download one first:"
-    echo "    wget http://download.proxmox.com/images/vztmpl/ubuntu-22.04-standard_22.04.xz"
-    echo "    mkdir -p /var/lib/vz/template/root/"
-    echo "    mv ubuntu-22.04-standard_22.04.xz /var/lib/vz/template/root/"
-    echo "    chmod 644 /var/lib/vz/template/root/ubuntu-22.04-standard_22.04.xz"
-    echo "    qm importdisk <vmid> ubuntu-22.04-standard_22.04.xz local --format raw"
-    echo "  Or use the Proxmox GUI: Datacenter -> Local -> CT Templates -> Download Template"
-    exit 1
+    echo "  No LXC template found. Downloading Ubuntu 22.04 template..."
+    TEMPLATE_DIR="/var/lib/vz/template/root"
+    mkdir -p "$TEMPLATE_DIR"
+    TEMPLATE_FILE="ubuntu-22.04-standard_22.04.xz"
+    wget -q --show-progress \
+        "http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE}" \
+        -O "${TEMPLATE_DIR}/${TEMPLATE_FILE}"
+    chmod 644 "${TEMPLATE_DIR}/${TEMPLATE_FILE}"
+    TEMPLATE="local:vztmpl/${TEMPLATE_FILE}"
+    echo "  Template downloaded: ${TEMPLATE}"
+else
+    echo "  Auto-detected template: ${TEMPLATE}"
 fi
-echo "  Auto-detected template: ${TEMPLATE}"
 
 # --- Discord token (only required input) ---
 if [ -n "${1:-}" ]; then
