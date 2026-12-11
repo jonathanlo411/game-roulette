@@ -40,29 +40,34 @@ done
 echo "  Auto-selected CTID: ${CTID}"
 
 # --- Auto-detect or download Ubuntu template ---
-TEMPLATE_DIR="/var/lib/vz/template/root"
-mkdir -p "$TEMPLATE_DIR"
-TEMPLATE_FILE="ubuntu-22.04-standard_22.04.xz"
-TEMPLATE_PATH="${TEMPLATE_DIR}/${TEMPLATE_FILE}"
+# Use pveam to find and download the latest Ubuntu template
+echo "  Checking for Ubuntu template..."
+pveam update &>/dev/null
 
-# Check if a valid (non-empty) template already exists
+# Find the best Ubuntu template (prefer 24.04, fall back to any)
+TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu-24.04" | head -1 | awk '{print $2}' || true)
+if [ -z "$TEMPLATE_NAME" ]; then
+    TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
+fi
+
+if [ -z "$TEMPLATE_NAME" ]; then
+    echo "  ERROR: No Ubuntu template available via pveam."
+    exit 1
+fi
+
+# Check if already downloaded
+TEMPLATE_PATH="/var/lib/vz/template/root/${TEMPLATE_NAME}"
 if [ -f "$TEMPLATE_PATH" ] && [ -s "$TEMPLATE_PATH" ]; then
-    TEMPLATE="local:vztmpl/${TEMPLATE_FILE}"
+    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
     echo "  Found template: ${TEMPLATE}"
 else
-    # Remove empty/corrupt file if present
-    rm -f "$TEMPLATE_PATH"
-    echo "  Downloading Ubuntu 22.04 template (~1.2 GB, takes a few minutes)..."
-    wget "http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE}" \
-        -O "$TEMPLATE_PATH"
+    echo "  Downloading ${TEMPLATE_NAME} (takes a few minutes)..."
+    pveam get "local" "system" "$TEMPLATE_NAME"
     if [ ! -s "$TEMPLATE_PATH" ]; then
-        echo "  ERROR: Template download failed (file is empty)."
-        echo "  Try manually:"
-        echo "    wget http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE} -O ${TEMPLATE_PATH}"
+        echo "  ERROR: Template download failed."
         exit 1
     fi
-    chmod 644 "$TEMPLATE_PATH"
-    TEMPLATE="local:vztmpl/${TEMPLATE_FILE}"
+    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
     echo "  Template downloaded: $(du -h "$TEMPLATE_PATH" | cut -f1)"
 fi
 
@@ -128,13 +133,9 @@ pct exec "$CTID" -- bash -c '
     set -euo pipefail
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -qq
-    apt-get install -y -qq ca-certificates curl gnupg git >/dev/null
-    install -m 0755 -d /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-    chmod a+r /etc/apt/keyrings/docker.asc
-    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list
-    apt-get update -qq
-    apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+    apt-get install -y -qq ca-certificates curl git >/dev/null
+    # Official Docker install script (handles repo, GPG, all packages)
+    curl -fsSL https://get.docker.com | sh
     systemctl enable docker
     systemctl start docker
 '
