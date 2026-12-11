@@ -40,30 +40,30 @@ done
 echo "  Auto-selected CTID: ${CTID}"
 
 # --- Auto-detect or download Ubuntu template ---
-# pct template list output looks like:
-#   CTID  TEMPLATE  SIZE  CREATED
-#   90    local:vztmpl/ubuntu-22.04-...  1.2G  2024-01-01
-TEMPLATE=$(pct template list 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
-if [ -z "$TEMPLATE" ]; then
-    # Also check if the file exists on disk but isn't registered
-    TEMPLATE_FILE=$(ls /var/lib/vz/template/root/ubuntu-22.04* 2>/dev/null | head -1 || true)
-    if [ -n "$TEMPLATE_FILE" ]; then
-        TEMPLATE="local:vztmpl/$(basename "$TEMPLATE_FILE")"
-    fi
-fi
-if [ -z "$TEMPLATE" ]; then
-    echo "  No LXC template found. Downloading Ubuntu 22.04 template..."
-    TEMPLATE_DIR="/var/lib/vz/template/root"
-    mkdir -p "$TEMPLATE_DIR"
-    TEMPLATE_FILE="ubuntu-22.04-standard_22.04.xz"
-    wget -q --show-progress \
-        "http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE}" \
-        -O "${TEMPLATE_DIR}/${TEMPLATE_FILE}"
-    chmod 644 "${TEMPLATE_DIR}/${TEMPLATE_FILE}"
+TEMPLATE_DIR="/var/lib/vz/template/root"
+mkdir -p "$TEMPLATE_DIR"
+TEMPLATE_FILE="ubuntu-22.04-standard_22.04.xz"
+TEMPLATE_PATH="${TEMPLATE_DIR}/${TEMPLATE_FILE}"
+
+# Check if a valid (non-empty) template already exists
+if [ -f "$TEMPLATE_PATH" ] && [ -s "$TEMPLATE_PATH" ]; then
     TEMPLATE="local:vztmpl/${TEMPLATE_FILE}"
-    echo "  Template downloaded: ${TEMPLATE}"
+    echo "  Found template: ${TEMPLATE}"
 else
-    echo "  Auto-detected template: ${TEMPLATE}"
+    # Remove empty/corrupt file if present
+    rm -f "$TEMPLATE_PATH"
+    echo "  Downloading Ubuntu 22.04 template (~1.2 GB, takes a few minutes)..."
+    wget "http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE}" \
+        -O "$TEMPLATE_PATH"
+    if [ ! -s "$TEMPLATE_PATH" ]; then
+        echo "  ERROR: Template download failed (file is empty)."
+        echo "  Try manually:"
+        echo "    wget http://download.proxmox.com/images/vztmpl/${TEMPLATE_FILE} -O ${TEMPLATE_PATH}"
+        exit 1
+    fi
+    chmod 644 "$TEMPLATE_PATH"
+    TEMPLATE="local:vztmpl/${TEMPLATE_FILE}"
+    echo "  Template downloaded: $(du -h "$TEMPLATE_PATH" | cut -f1)"
 fi
 
 # --- Discord token (only required input) ---
