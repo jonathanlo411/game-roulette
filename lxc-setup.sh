@@ -28,8 +28,13 @@ echo "  Game Roulette — Proxmox LXC Setup"
 echo "============================================"
 echo ""
 
+# Find next available CTID by checking all existing VMs/CTs
+EXISTING_IDS=$(pct list 2>/dev/null | awk 'NR>1 {print $1}')
+EXISTING_IDS="$EXISTING_IDS
+$(qm list 2>/dev/null | awk 'NR>1 {print $1}')"
+
 CTID=100
-while pct status "$CTID" &>/dev/null; do
+while echo "$EXISTING_IDS" | grep -q "^${CTID}$"; do
     ((CTID++))
 done
 echo "  Auto-selected CTID: ${CTID}"
