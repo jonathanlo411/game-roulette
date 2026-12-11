@@ -62,7 +62,7 @@ if [ -f "$TEMPLATE_PATH" ] && [ -s "$TEMPLATE_PATH" ]; then
     echo "  Found template: ${TEMPLATE}"
 else
     echo "  Downloading ${TEMPLATE_NAME} (takes a few minutes)..."
-    pveam get "local" "system" "$TEMPLATE_NAME"
+    pveam download "local" "$TEMPLATE_NAME"
     if [ ! -s "$TEMPLATE_PATH" ]; then
         echo "  ERROR: Template download failed."
         exit 1
