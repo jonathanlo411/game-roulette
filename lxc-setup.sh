@@ -39,37 +39,61 @@ while echo "$EXISTING_IDS" | grep -q "^${CTID}$"; do
 done
 echo "  Auto-selected CTID: ${CTID}"
 
+# --- Auto-detect storage for rootfs ---
+# Need a storage that supports container directories (lvmthin, lvm, or dir with mountpoint)
+ROOTFS_STORAGE=$(pvesm status 2>/dev/null | awk 'NR>1 && $4=="lvmthin" {print $1; exit}')
+if [ -z "$ROOTFS_STORAGE" ]; then
+    ROOTFS_STORAGE=$(pvesm status 2>/dev/null | awk 'NR>1 && $4=="lvm" {print $1; exit}')
+fi
+if [ -z "$ROOTFS_STORAGE" ]; then
+    ROOTFS_STORAGE=$(pvesm status 2>/dev/null | awk 'NR>1 && $4=="dir" && $5=="1" {print $1; exit}')
+fi
+if [ -z "$ROOTFS_STORAGE" ]; then
+    ROOTFS_STORAGE="local-lvm"
+fi
+echo "  Rootfs storage: ${ROOTFS_STORAGE}"
+
 # --- Auto-detect or download Ubuntu template ---
-# Use pveam to find and download the latest Ubuntu template
 echo "  Checking for Ubuntu template..."
-pveam update &>/dev/null
 
-# Find the best Ubuntu template (prefer 24.04, fall back to any)
-TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu-24.04" | head -1 | awk '{print $2}' || true)
+# Check if already downloaded (pveam downloads to /var/lib/vz/template/cache/)
+TEMPLATE_NAME=""
+for f in /var/lib/vz/template/cache/ubuntu-*.tar.zst /var/lib/vz/template/root/ubuntu-*.tar.zst; do
+    if [ -s "$f" ]; then
+        TEMPLATE_NAME=$(basename "$f")
+        break
+    fi
+done
+
 if [ -z "$TEMPLATE_NAME" ]; then
-    TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
-fi
-
-if [ -z "$TEMPLATE_NAME" ]; then
-    echo "  ERROR: No Ubuntu template available via pveam."
-    exit 1
-fi
-
-# Check if already downloaded
-TEMPLATE_PATH="/var/lib/vz/template/root/${TEMPLATE_NAME}"
-if [ -f "$TEMPLATE_PATH" ] && [ -s "$TEMPLATE_PATH" ]; then
-    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
-    echo "  Found template: ${TEMPLATE}"
-else
+    pveam update &>/dev/null
+    TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu-24.04" | head -1 | awk '{print $2}' || true)
+    if [ -z "$TEMPLATE_NAME" ]; then
+        TEMPLATE_NAME=$(pveam available 2>/dev/null | grep -i "ubuntu" | head -1 | awk '{print $2}' || true)
+    fi
+    if [ -z "$TEMPLATE_NAME" ]; then
+        echo "  ERROR: No Ubuntu template available via pveam."
+        exit 1
+    fi
     echo "  Downloading ${TEMPLATE_NAME} (takes a few minutes)..."
     pveam download "local" "$TEMPLATE_NAME"
-    if [ ! -s "$TEMPLATE_PATH" ]; then
+    if [ ! -s "/var/lib/vz/template/cache/${TEMPLATE_NAME}" ]; then
         echo "  ERROR: Template download failed."
         exit 1
     fi
-    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
-    echo "  Template downloaded: $(du -h "$TEMPLATE_PATH" | cut -f1)"
+    echo "  Template downloaded: $(du -h "/var/lib/vz/template/cache/${TEMPLATE_NAME}" | cut -f1)"
 fi
+
+# Template path for pct create (check cache first, then root)
+if [ -s "/var/lib/vz/template/cache/${TEMPLATE_NAME}" ]; then
+    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
+elif [ -s "/var/lib/vz/template/root/${TEMPLATE_NAME}" ]; then
+    TEMPLATE="local:vztmpl/${TEMPLATE_NAME}"
+else
+    echo "  ERROR: Template file not found after download."
+    exit 1
+fi
+echo "  Template: ${TEMPLATE}"
 
 # --- Discord token (only required input) ---
 if [ -n "${1:-}" ]; then
@@ -91,10 +115,10 @@ echo "  --------------------------------------------"
 echo "  CTID:          ${CTID}"
 echo "  Hostname:      ${HOSTNAME}"
 echo "  Template:      ${TEMPLATE}"
+echo "  Rootfs:        ${ROOTFS_STORAGE}:${DISK_SIZE}"
 echo "  Network:       DHCP"
 echo "  Memory:        ${MEMORY} MB"
 echo "  Cores:         ${CORES}"
-echo "  Disk:          ${DISK_SIZE} GB"
 echo "  Repo:          ${REPO_URL}"
 echo "  Discord Token: ${DISCORD_TOKEN:0:10}..."
 echo "  --------------------------------------------"
@@ -112,7 +136,7 @@ pct create "$CTID" "$TEMPLATE" \
     --hostname "$HOSTNAME" \
     --memory "$MEMORY" \
     --cores "$CORES" \
-    --rootfs "local:${DISK_SIZE}" \
+    --rootfs "${ROOTFS_STORAGE}:${DISK_SIZE}" \
     --net0 "name=eth0,ip=dhcp" \
     --features nesting=1 \
     --onboot 1
