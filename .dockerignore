@@ -1,0 +1,13 @@
+.env
+.git
+__pycache__
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.pytest_cache
+tests
+*.md
+Dockerfile
+docker-compose.yml
+lxc-setup.sh

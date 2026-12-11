@@ -132,3 +132,75 @@ python -m pytest tests/ -v
 - **Private ephemeral surveys** — participants rate games privately (1–5 Likert scale) via interactive buttons, visible only to them
 - **In-place winner announcement** — the original survey message is edited to show the winner (no extra messages)
 - **Ephemeral cleanup** — private survey messages are deleted once the round completes
+
+## Deployment (Proxmox LXC)
+
+The bot is designed to run as a Docker container inside a Proxmox LXC. No ports are exposed — the bot connects outbound to Discord's gateway.
+
+### One-shot setup
+
+Run `lxc-setup.sh` on the Proxmox host. It prompts for all required info (CTID, IP, Discord token, etc.) and handles everything:
+
+```bash
+chmod +x lxc-setup.sh
+sudo ./lxc-setup.sh
+```
+
+The script will:
+1. Create the LXC container (Ubuntu 22.04, nesting enabled for Docker)
+2. Install Docker inside the container
+3. Clone the repo and write `.env` with your Discord token
+4. Start the bot with `docker compose up -d`
+
+### Manual setup
+
+If you prefer to do it step by step:
+
+```bash
+# 1. Create LXC (nesting required for Docker)
+pct create 200 local:vztmpl/ubuntu-22.04-x86_64-20240101.tar.zst \
+    --hostname game-roulette --memory 512 --cores 1 \
+    --rootfs local:4 --net0 ip=192.168.1.100/24 gw=192.168.1.1 \
+    --features nesting=1 --onboot 1
+pct start 200
+
+# 2. Install Docker inside
+pct exec 200 -- bash -c '
+    apt-get update && apt-get install -y ca-certificates curl git
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian jammy stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+    systemctl enable docker
+'
+
+# 3. Clone and configure
+pct exec 200 -- bash -c '
+    mkdir -p /opt/game-roulette && cd /opt/game-roulette
+    git clone https://github.com/jonathanlo411/game-roulette.git .
+    echo "DISCORD_TOKEN=your-token-here" > .env
+'
+
+# 4. Start
+pct exec 200 -- bash -c 'cd /opt/game-roulette && docker compose up -d'
+```
+
+### Managing the bot
+
+```bash
+# View logs
+pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml logs -f
+
+# Stop
+pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml down
+
+# Start
+pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml up -d
+
+# Update (pull latest code + rebuild)
+pct exec 200 -- bash -c 'cd /opt/game-roulette && git pull && docker compose up -d --build'
+```
+
+### Data persistence
+
+The SQLite database is stored at `/data/games.db` inside the container, backed by a Docker volume on the LXC filesystem. It survives container rebuilds and updates.

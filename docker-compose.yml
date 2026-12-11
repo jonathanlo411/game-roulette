@@ -1,0 +1,17 @@
+services:
+  game-roulette:
+    build: .
+    container_name: game-roulette
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/data/games.db
+    volumes:
+      - ./data:/data
+    # No ports exposed — the bot connects outbound to Discord's gateway
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
