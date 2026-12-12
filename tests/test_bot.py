@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from database import Database
 from selection import SelectionEngine, SelectionResult
+from rounds import LikertView
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +323,29 @@ class TestIntegration:
 # Selection round tests (Likert-scale voting)
 # ===========================================================================
 class TestSelectionRounds:
+    def test_survey_view_paginates_to_stay_within_discord_component_limit(self):
+        games = [{"id": game_id, "name": f"Game {game_id}"} for game_id in range(1, 7)]
+        view = LikertView(bot=None, round_id=1, user_id=100, games=games)
+
+        view.build_rows()
+
+        assert view.page_count == 2
+        assert len(view.children) == 22
+        assert all(child.row < 5 for child in view.children)
+        assert [child.label for child in view.children[:5]] == [
+            f"Game 1: {score}" for score in range(1, 6)
+        ]
+
+        view.page = 1
+        view.build_rows()
+
+        assert len(view.children) == 12
+        assert [child.label for child in view.children[:5]] == [
+            f"Game 5: {score}" for score in range(1, 6)
+        ]
+        assert view.children[-1].label == "Next"
+        assert view.children[-1].disabled
+
     def test_create_round(self, db):
         round_id = db.create_round(1, 100, "user1")
         assert round_id is not None

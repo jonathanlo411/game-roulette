@@ -61,7 +61,7 @@ class SurveyStartView(discord.ui.View):
         survey_view.build_rows()
 
         await interaction.response.send_message(
-            content="Rate each game (1–5):",
+            content=survey_view.progress_content(),
             view=survey_view,
             ephemeral=True,
         )
@@ -80,6 +80,8 @@ class LikertView(discord.ui.View):
     When the user has rated every game, the round is notified.
     """
 
+    GAMES_PER_PAGE = 4
+
     def __init__(self, bot: commands.Bot, round_id: int, user_id: int,
                  games: list[dict], timeout: float = 3600.0) -> None:
         super().__init__(timeout=timeout)
@@ -88,11 +90,27 @@ class LikertView(discord.ui.View):
         self.user_id = user_id
         self.games = games  # list of {"id": int, "name": str}
         self.rated: dict[int, int] = {}  # game_id -> score
+        self.page = 0
+
+    @property
+    def page_count(self) -> int:
+        return (len(self.games) + self.GAMES_PER_PAGE - 1) // self.GAMES_PER_PAGE
+
+    def progress_content(self) -> str:
+        remaining = len(self.games) - len(self.rated)
+        if self.page_count > 1:
+            return (
+                f"Rate each game (1–5) — {remaining} left "
+                f"(page {self.page + 1} of {self.page_count}):"
+            )
+        return f"Rate each game (1–5) — {remaining} left:"
 
     def build_rows(self) -> None:
         """(Re)build the button rows from the current game list."""
         self.clear_items()
-        for game in self.games:
+        start = self.page * self.GAMES_PER_PAGE
+        page_games = self.games[start : start + self.GAMES_PER_PAGE]
+        for row, game in enumerate(page_games):
             for score in range(1, 6):
                 style = (
                     discord.ButtonStyle.success
@@ -107,9 +125,49 @@ class LikertView(discord.ui.View):
                     label=f"{name}: {score}",
                     style=style,
                     custom_id=f"likert_{self.round_id}_{game['id']}_{score}",
+                    row=row,
                 )
                 button.callback = self._make_callback(game["id"], score)
                 self.add_item(button)
+
+        if self.page_count > 1:
+            previous = discord.ui.Button(
+                label="Previous",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"likert_page_{self.round_id}_{self.user_id}_previous",
+                disabled=self.page == 0,
+                row=4,
+            )
+            previous.callback = self._make_page_callback(self.page - 1)
+            self.add_item(previous)
+
+            next_page = discord.ui.Button(
+                label="Next",
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"likert_page_{self.round_id}_{self.user_id}_next",
+                disabled=self.page >= self.page_count - 1,
+                row=4,
+            )
+            next_page.callback = self._make_page_callback(self.page + 1)
+            self.add_item(next_page)
+
+    def _make_page_callback(self, page: int):
+        async def callback(interaction: discord.Interaction) -> None:
+            if interaction.user.id != self.user_id:
+                await interaction.response.send_message(
+                    "❌ This survey is for someone else.", ephemeral=True
+                )
+                return
+
+            self.rated = self.bot.db.get_user_ratings(self.round_id, self.user_id)
+            self.page = page
+            self.build_rows()
+            await interaction.response.edit_message(
+                content=self.progress_content(),
+                view=self,
+            )
+
+        return callback
 
     def _make_callback(self, game_id: int, score: int):
         async def callback(interaction: discord.Interaction) -> None:
@@ -129,7 +187,7 @@ class LikertView(discord.ui.View):
             if remaining > 0:
                 self.build_rows()
                 await interaction.response.edit_message(
-                    content=f"Rate each game (1–5) — {remaining} left:",
+                    content=self.progress_content(),
                     view=self,
                 )
             else:
