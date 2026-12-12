@@ -242,7 +242,12 @@ class SelectionRound:
         self.bot.db.complete_round(self.round_id, result.winner)
 
         tie_note = " (tie — roulette decided)" if result.was_tie else ""
-        content = f"🎉 **{result.winner}** wins!{tie_note}"
+
+        # Build top 3 list (winner + next closest 2), no scores shown
+        ranked = sorted(active.items(), key=lambda x: x[1], reverse=True)
+        top3 = [name for name, _ in ranked[:3]]
+        top3_str = "  •  ".join(f"**{g}**" if g == result.winner else g for g in top3)
+        content = f"🎉 **{result.winner}** wins!{tie_note}\n🏆 {top3_str}"
 
         # Edit the original survey message in-place
         if channel and self._survey_message_id:
