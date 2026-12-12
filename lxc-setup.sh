@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# Game Roulette â€” Proxmox LXC Setup (Auto)
+# Game Roulette Ã¢â‚¬â€ Proxmox LXC Setup (Auto)
 # =============================================================================
 # Run this ON THE PROXMOX HOST. It auto-detects everything it can and only
 # asks for the Discord token.
@@ -38,24 +38,44 @@ MODE="auto"  # auto | fresh | update
 
 # --- Parse arguments ---
 DISCORD_TOKEN=""
-for arg in "$@"; do
-    case "$arg" in
+MANUAL_CTID=""
+args=("$@")
+i=0
+while [ $i -lt ${#args[@]} ]; do
+    case "${args[$i]}" in
         --update) MODE="update" ;;
         --fresh)  MODE="fresh" ;;
-        *)        DISCORD_TOKEN="$arg" ;;
+        --ctid)
+            i=$((i + 1))
+            MANUAL_CTID="${args[$i]}"
+            ;;
+        *)        DISCORD_TOKEN="${args[$i]}" ;;
     esac
+    i=$((i + 1))
 done
 
 echo "============================================"
-echo "  Game Roulette â€” Proxmox LXC Setup"
+echo "  Game Roulette Ã¢â‚¬â€ Proxmox LXC Setup"
 echo "============================================"
 echo ""
 
-# --- Helper: find the LXC by hostname ---
+# --- Helper: find the LXC by hostname or name ---
 find_ctid_by_hostname() {
     local hostname="$1"
     local ctid
+    # pct list shows: VMID NAME ... â€” the NAME column may match our hostname
     ctid=$(pct list 2>/dev/null | awk -v h="$hostname" '$2==h {print $1; exit}')
+    if [ -z "$ctid" ]; then
+        # Fallback: check each LXC's config for the hostname
+        for id in $(pct list 2>/dev/null | awk 'NR>1 {print $1}'); do
+            local h
+            h=$(pct config "$id" 2>/dev/null | grep '^hostname:' | awk '{print $2}')
+            if [ "$h" = "$hostname" ]; then
+                ctid="$id"
+                break
+            fi
+        done
+    fi
     echo "$ctid"
 }
 
@@ -213,28 +233,34 @@ verify_bot() {
     local ctid="$1"
     sleep 3
     if pct exec "$ctid" -- docker compose -f "${APP_DIR}/docker-compose.yml" ps 2>/dev/null | grep -q "Up"; then
-        echo "  âœ“ Bot container is running."
+        echo "  Ã¢Å“â€œ Bot container is running."
     else
-        echo "  âš  Container may still be starting. Check logs:"
+        echo "  Ã¢Å¡Â  Container may still be starting. Check logs:"
         echo "    pct exec ${ctid} -- docker compose -f ${APP_DIR}/docker-compose.yml logs -f"
     fi
 }
 
 # =============================================================================
-# MODE: UPDATE â€” just pull latest image and restart
+# MODE: UPDATE Ã¢â‚¬â€ just pull latest image and restart
 # =============================================================================
 if [ "$MODE" = "update" ]; then
     echo "  Mode: UPDATE (pull latest image, restart)"
     echo ""
 
-    # Find existing CTID
-    CTID=$(find_ctid_by_hostname "$HOSTNAME")
-    if [ -z "$CTID" ]; then
-        echo "  ERROR: No existing LXC found with hostname '${HOSTNAME}'."
-        echo "  Run without --update to do a fresh install."
-        exit 1
+    # Find existing CTID (use manual if provided)
+    if [ -n "$MANUAL_CTID" ]; then
+        CTID="$MANUAL_CTID"
+        echo "  Using specified CTID: ${CTID}"
+    else
+        CTID=$(find_ctid_by_hostname "$HOSTNAME")
+        if [ -z "$CTID" ]; then
+            echo "  ERROR: No existing LXC found with hostname '${HOSTNAME}'."
+            echo "  Use --ctid <ID> to specify the CTID manually."
+            echo "  Run without --update to do a fresh install."
+            exit 1
+        fi
+        echo "  Found existing LXC: CTID ${CTID}"
     fi
-    echo "  Found existing LXC: CTID ${CTID}"
     echo ""
 
     # Ensure Docker is running
@@ -261,7 +287,7 @@ if [ "$MODE" = "update" ]; then
 fi
 
 # =============================================================================
-# MODE: FRESH or AUTO â€” detect existing LXC and handle accordingly
+# MODE: FRESH or AUTO Ã¢â‚¬â€ detect existing LXC and handle accordingly
 # =============================================================================
 
 # Check if an LXC with our hostname already exists
@@ -297,7 +323,7 @@ fi
 
 if [ -n "$EXISTING_CTID" ] && [ "$MODE" = "fresh" ]; then
     echo "  Found existing LXC: CTID ${EXISTING_CTID} (${HOSTNAME})"
-    echo "  Mode: FRESH â€” destroying existing container..."
+    echo "  Mode: FRESH Ã¢â‚¬â€ destroying existing container..."
     echo ""
     read -rp "  Destroy LXC ${EXISTING_CTID}? This will DELETE all data. [yes/N]: " confirm
     if [[ "$confirm" != "yes" ]]; then
