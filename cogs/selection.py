@@ -81,6 +81,10 @@ class SelectionCog(commands.Cog):
                     pid = pid.lstrip("<@!").rstrip(">")
                 if pid.isdigit():
                     participant_ids.append(int(pid))
+            # Ensure the starter is included
+            if interaction.user.id not in participant_ids:
+                participant_ids.append(interaction.user.id)
+            log.info("Participants (explicit): %s", participant_ids)
         else:
             # Default: all non-bot members in the channel
             # channel.members works without the privileged members intent
