@@ -148,18 +148,39 @@ The bot is designed to run as a Docker container inside a Proxmox LXC. No ports 
 
 ### One-shot setup
 
-Run `lxc-setup.sh` on the Proxmox host. It prompts for all required info (CTID, IP, Discord token, etc.) and handles everything:
+Run `lxc-setup.sh` on the Proxmox host. It auto-detects everything (CTID, bridge, storage, template) and only asks for the Discord token:
 
 ```bash
 chmod +x lxc-setup.sh
-sudo ./lxc-setup.sh
+./lxc-setup.sh
+# or pass the token directly:
+./lxc-setup.sh "MTA2MjI0..."
 ```
 
 The script will:
-1. Create the LXC container (Ubuntu 22.04, nesting enabled for Docker)
-2. Install Docker inside the container
-3. Clone the repo and write `.env` with your Discord token
-4. Start the bot with `docker compose up -d`
+1. Auto-detect a free CTID, network bridge, rootfs storage, and Ubuntu template
+2. Create the LXC container (Ubuntu 24.04, nesting enabled for Docker)
+3. Install Docker inside the container
+4. Clone the repo and write `.env` with your Discord token
+5. Start the bot with `docker compose up -d`
+
+### Updating the bot
+
+To update to the latest version (pulls new image from GHCR, updates repo):
+
+```bash
+./lxc-setup.sh --update
+```
+
+If the script detects an existing LXC (by hostname `game-roulette`), it will offer to update in place automatically.
+
+### Fresh reinstall
+
+To destroy and recreate the LXC from scratch (deletes all data):
+
+```bash
+./lxc-setup.sh --fresh "TOKEN"
+```
 
 ### Manual setup
 
@@ -198,16 +219,16 @@ pct exec 200 -- bash -c 'cd /opt/game-roulette && docker compose up -d'
 
 ```bash
 # View logs
-pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml logs -f
+pct exec 107 -- docker compose -f /opt/game-roulette/docker-compose.yml logs -f
 
 # Stop
-pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml down
+pct exec 107 -- docker compose -f /opt/game-roulette/docker-compose.yml down
 
 # Start
-pct exec 200 -- docker compose -f /opt/game-roulette/docker-compose.yml up -d
+pct exec 107 -- docker compose -f /opt/game-roulette/docker-compose.yml up -d
 
 # Update (pull latest image from GHCR — CI builds it on push to main)
-pct exec 200 -- bash -c 'cd /opt/game-roulette && docker compose pull && docker compose up -d'
+./lxc-setup.sh --update
 ```
 
 ### Data persistence
