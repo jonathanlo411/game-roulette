@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# Game Roulette Ã¢â‚¬â€ Proxmox LXC Setup (Auto)
+# Game Roulette ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Proxmox LXC Setup (Auto)
 # =============================================================================
 # Run this ON THE PROXMOX HOST. It auto-detects everything it can and only
 # asks for the Discord token.
@@ -55,7 +55,7 @@ while [ $i -lt ${#args[@]} ]; do
 done
 
 echo "============================================"
-echo "  Game Roulette Ã¢â‚¬â€ Proxmox LXC Setup"
+echo "  Game Roulette ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Proxmox LXC Setup"
 echo "============================================"
 echo ""
 
@@ -63,8 +63,8 @@ echo ""
 find_ctid_by_hostname() {
     local hostname="$1"
     local ctid
-    # pct list shows: VMID NAME ... â€” the NAME column may match our hostname
-    ctid=$(pct list 2>/dev/null | awk -v h="$hostname" '$2==h {print $1; exit}')
+    # pct list shows: VMID NAME ... Ã¢â‚¬â€ the NAME column may match our hostname
+    ctid=$(pct list 2>/dev/null | awk -v h="$hostname" '$NF==h {print $1; exit}')
     if [ -z "$ctid" ]; then
         # Fallback: check each LXC's config for the hostname
         for id in $(pct list 2>/dev/null | awk 'NR>1 {print $1}'); do
@@ -233,15 +233,15 @@ verify_bot() {
     local ctid="$1"
     sleep 3
     if pct exec "$ctid" -- docker compose -f "${APP_DIR}/docker-compose.yml" ps 2>/dev/null | grep -q "Up"; then
-        echo "  Ã¢Å“â€œ Bot container is running."
+        echo "  ÃƒÂ¢Ã…â€œÃ¢â‚¬Å“ Bot container is running."
     else
-        echo "  Ã¢Å¡Â  Container may still be starting. Check logs:"
+        echo "  ÃƒÂ¢Ã…Â¡Ã‚Â  Container may still be starting. Check logs:"
         echo "    pct exec ${ctid} -- docker compose -f ${APP_DIR}/docker-compose.yml logs -f"
     fi
 }
 
 # =============================================================================
-# MODE: UPDATE Ã¢â‚¬â€ just pull latest image and restart
+# MODE: UPDATE ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â just pull latest image and restart
 # =============================================================================
 if [ "$MODE" = "update" ]; then
     echo "  Mode: UPDATE (pull latest image, restart)"
@@ -287,7 +287,7 @@ if [ "$MODE" = "update" ]; then
 fi
 
 # =============================================================================
-# MODE: FRESH or AUTO Ã¢â‚¬â€ detect existing LXC and handle accordingly
+# MODE: FRESH or AUTO ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â detect existing LXC and handle accordingly
 # =============================================================================
 
 # Check if an LXC with our hostname already exists
@@ -323,7 +323,7 @@ fi
 
 if [ -n "$EXISTING_CTID" ] && [ "$MODE" = "fresh" ]; then
     echo "  Found existing LXC: CTID ${EXISTING_CTID} (${HOSTNAME})"
-    echo "  Mode: FRESH Ã¢â‚¬â€ destroying existing container..."
+    echo "  Mode: FRESH ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â destroying existing container..."
     echo ""
     read -rp "  Destroy LXC ${EXISTING_CTID}? This will DELETE all data. [yes/N]: " confirm
     if [[ "$confirm" != "yes" ]]; then
