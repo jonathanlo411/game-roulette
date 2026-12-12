@@ -223,6 +223,9 @@ start_bot() {
     pct exec "$ctid" -- bash -c '
         set -euo pipefail
         cd '"$APP_DIR"'
+        # Ensure data directory exists and is writable by the container user (uid 1000)
+        mkdir -p data
+        chown 1000:1000 data
         docker compose pull
         docker compose up -d
     '
