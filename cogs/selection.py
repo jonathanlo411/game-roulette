@@ -26,7 +26,7 @@ class SelectionCog(commands.Cog):
         description="Start a game selection round. Participants get a private survey.",
     )
     @app_commands.describe(
-        participants="Comma-separated user IDs to include. If omitted, everyone in the channel is invited.",
+        participants="User IDs or @mentions to include (comma-separated). If omitted, everyone in the channel is invited.",
         games="Comma-separated game names to include. If omitted, all games in the list are used.",
     )
     async def start_selection(
@@ -76,6 +76,9 @@ class SelectionCog(commands.Cog):
             participant_ids = []
             for pid in participants.split(","):
                 pid = pid.strip()
+                # Handle <@user_id> or <@!user_id> mention format
+                if pid.startswith("<@") and pid.endswith(">"):
+                    pid = pid.lstrip("<@!").rstrip(">")
                 if pid.isdigit():
                     participant_ids.append(int(pid))
         else:
